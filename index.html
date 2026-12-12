@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lixify Music</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#090d0b;color:white;font-family:Arial,sans-serif}
+header{padding:20px;background:#121a15;display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:28px;font-weight:bold;color:#1ed760}nav{display:flex;gap:8px;overflow:auto;padding:12px;background:#121a15}
+button{border:0;cursor:pointer}nav button{background:#243128;color:white;padding:11px 15px;border-radius:20px;white-space:nowrap}nav button.active{background:#1ed760;color:black}
+main{padding:18px;max-width:1000px;margin:auto;padding-bottom:150px}.search{width:100%;padding:14px;border-radius:25px;border:1px solid #334537;background:#202b23;color:white;margin-bottom:20px;outline:none}
+h1{font-size:28px}h2{margin-top:28px}.hero{padding:25px;border-radius:18px;background:linear-gradient(120deg,#1d542e,#14251a);margin-bottom:25px}
+.hero button,.create{background:#1ed760;color:#071109;padding:12px 18px;border-radius:25px;font-weight:bold}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:13px}.card{background:#18221b;border:1px solid #29382c;border-radius:13px;padding:12px;min-width:0}
+.cover{width:100%;aspect-ratio:1;object-fit:cover;border-radius:9px;background:#27352a}.name{font-weight:bold;margin:10px 0 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.artist{color:#aab8ad;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.actions{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+.play{background:#1ed760;border-radius:50%;width:36px;height:36px;font-weight:bold}.like,.add{background:none;color:#1ed760;font-size:22px}
+.player{position:fixed;bottom:0;left:0;right:0;background:#18221b;border-top:1px solid #334537;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;z-index:10}
+.now{min-width:0;flex:1}.now strong,.now span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.now span{font-size:12px;color:#aab8ad;margin-top:4px}
+.controls{display:flex;align-items:center;gap:10px}.controls button{background:none;color:white;font-size:19px}.controls .big{background:#1ed760;color:black;border-radius:50%;width:40px;height:40px}
+.empty{grid-column:1/-1;text-align:center;padding:25px;color:#aab8ad;border:1px dashed #405344;border-radius:12px}.hidden{display:none!important}
+small,.status{color:#aab8ad;font-size:13px}#videoBox{margin:0 auto 20px;max-width:700px}#ytPlayer{width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden}
+#ytPlayer iframe{width:100%;height:100%;border:0}.manual{display:flex;gap:8px;margin:12px 0}.manual input{flex:1;min-width:0;padding:12px;border-radius:10px;background:#202b23;border:1px solid #334537;color:white}.manual button{background:#1ed760;padding:12px;border-radius:10px}
+@media(max-width:500px){main{padding:13px;padding-bottom:150px}.player{padding:9px}.controls{gap:5px}}
+</style>
+</head>
+<body>
+<header><div class="logo">Lixify ♪</div><small>YOUR MUSIC</small></header>
+<nav>
+<button class="active" data-page="home">⌂ Accueil</button><button data-page="search">⌕ Recherche</button><button data-page="liked">♥ Likés</button><button data-page="playlists">▤ Playlists</button>
+</nav>
+<main>
+<input class="search" id="query" placeholder="Rechercher un son ou un artiste...">
+<section id="home"><div class="hero"><h1>Ta musique. Ton univers. 🎧</h1><p>Découvre tes artistes préférés et crée tes playlists.</p><button onclick="go('search')">Explorer</button></div><h2>À découvrir</h2><div class="cards" id="discover"><div class="empty">Recherche un son pour commencer.</div></div></section>
+<section id="search" class="hidden"><h1>Recherche 🔎</h1><p class="status" id="searchStatus">Recherche intégrée Lixify</p><div class="manual"><input id="videoInput" placeholder="Colle un lien ou identifiant YouTube"><button onclick="addVideo()">Ajouter</button></div><div class="cards" id="results"><div class="empty">Recherche un titre ou un artiste.</div></div></section>
+<section id="liked" class="hidden"><h1>♥ Mes titres likés</h1><div class="cards" id="likedCards"></div></section>
+<section id="playlists" class="hidden"><h1>Mes playlists 🎵</h1><button class="create" onclick="createPlaylist()">+ Créer une playlist</button><div class="cards" id="playlistCards" style="margin-top:18px"></div><h2 id="playlistName">Ma playlist</h2><div class="cards" id="playlistSongs"></div></section>
+<div id="videoBox" class="hidden"><div id="ytPlayer"></div></div>
+</main>
+<div class="player"><div class="now"><strong id="nowTitle">Choisis un morceau</strong><span id="nowArtist">Lixify Player</span></div><div class="controls"><button onclick="previous()">⏮</button><button class="big" id="toggle" onclick="toggle()">▶</button><button onclick="next()">⏭</button></div></div>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+const $=id=>document.getElementById(id);
+let songs=[],queue=[],current=0,liked=JSON.parse(localStorage.getItem("lix-liked")||"[]");
+let playlists=JSON.parse(localStorage.getItem("lix-playlists")||"null")||[{id:1,name:"Ma playlist",songs:[]}];
+let active=1,ytPlayer=null,ytReady=false,pendingId=null,searchTimer,searchRequest=0;
+function go(page){["home","search","liked","playlists"].forEach(p=>$(p).classList.toggle("hidden",p!==page));document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===page));if(page==="liked")renderLiked();if(page==="playlists")renderPlaylists();}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>go(b.dataset.page));
+function save(){localStorage.setItem("lix-liked",JSON.stringify(liked));localStorage.setItem("lix-playlists",JSON.stringify(playlists));}
+function escapeHTML(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function card(song){let isLiked=liked.some(s=>s.id===song.id);return '<div class="card"><img class="cover" src="'+escapeHTML(song.thumbnail)+'" onerror="this.style.display=\'none\'"><div class="name">'+escapeHTML(song.title)+'</div><div class="artist">'+escapeHTML(song.artist)+'</div><div class="actions"><button class="like" onclick="like(\''+song.id+'\')">'+(isLiked?"♥":"♡")+'</button><button class="add" onclick="add(\''+song.id+'\')">＋</button><button class="play" onclick="play(\''+song.id+'\')">▶</button></div></div>';}
+function render(container,list){container.innerHTML=list.length?list.map(card).join(""):'<div class="empty">Aucun morceau pour le moment.</div>';}
+function findSong(id){return songs.find(x=>x.id===id)||liked.find(x=>x.id===id)||playlists.flatMap(p=>p.songs).find(x=>x.id===id);}
+function like(id){let s=findSong(id);if(!s)return;if(liked.some(x=>x.id===id))liked=liked.filter(x=>x.id!==id);else liked.unshift(s);save();render($("results"),songs);renderLiked();}
+function renderLiked(){render($("likedCards"),liked);}
+function createPlaylist(){let name=prompt("Nom de ta playlist ?");if(!name||!name.trim())return;playlists.push({id:Date.now(),name:name.trim(),songs:[]});active=playlists[playlists.length-1].id;save();renderPlaylists();}
+function add(id){let s=findSong(id),pl=playlists.find(p=>p.id===active);if(!s||!pl)return;if(!pl.songs.some(x=>x.id===id))pl.songs.push(s);save();renderPlaylists();alert("Ajouté à "+pl.name+" !");}
+function renderPlaylists(){$("playlistCards").innerHTML=playlists.map(p=>'<div class="card" onclick="selectPlaylist('+p.id+')"><div style="font-size:35px">🎵</div><div class="name">'+escapeHTML(p.name)+'</div><small>'+p.songs.length+' titre(s)</small></div>').join("");let pl=playlists.find(p=>p.id===active)||playlists[0];if(!pl)return;$("playlistName").textContent=pl.name;render($("playlistSongs"),pl.songs);}
+function selectPlaylist(id){active=id;renderPlaylists();}
+$("query").addEventListener("input",e=>{clearTimeout(searchTimer);const q=e.target.value.trim(),requestId=++searchRequest;go("search");if(!q){songs=[];$("results").innerHTML='<div class="empty">Tape un titre ou un artiste.</div>';render($("discover"),[]);return;}$("searchStatus").textContent="Recherche en cours...";$("results").innerHTML='<div class="empty">Recherche des musiques...</div>';searchTimer=setTimeout(async()=>{try{const response=await fetch("/.netlify/functions/youtube-search?q="+encodeURIComponent(q));const data=await response.json();if(!response.ok)throw new Error(data.error||"Erreur API");if(requestId!==searchRequest)return;songs=(data.items||[]).filter(item=>item.id&&item.id.videoId).map(item=>({id:item.id.videoId,title:item.snippet.title,artist:item.snippet.channelTitle,thumbnail:item.snippet.thumbnails.high?.url||item.snippet.thumbnails.medium?.url||item.snippet.thumbnails.default?.url}));$("searchStatus").textContent=songs.length+" résultat(s) trouvé(s)";render($("results"),songs);render($("discover"),songs.slice(0,8));}catch(error){if(requestId!==searchRequest)return;$("searchStatus").textContent="Erreur de recherche";$("results").innerHTML='<div class="empty">'+escapeHTML(error.message)+'<br>Vérifie ta clé API et Netlify.</div>'; }},450);});
+function addVideo(){let input=$("videoInput").value.trim(),id=input.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([\w-]{11})/)?.[1]||(/^[\w-]{11}$/.test(input)?input:null);if(!id){$("searchStatus").textContent="Lien YouTube invalide.";return;}let song={id,title:"Vidéo YouTube "+id,artist:"YouTube",thumbnail:"https://img.youtube.com/vi/"+id+"/hqdefault.jpg"};if(!songs.some(s=>s.id===id))songs.unshift(song);queue=songs.slice();render($("results"),songs);render($("discover"),songs.slice(0,8));$("videoInput").value="";$("searchStatus").textContent="Vidéo ajoutée.";play(id);}
+function onYouTubeIframeAPIReady(){ytPlayer=new YT.Player("ytPlayer",{width:"100%",height:"100%",videoId:"",playerVars:{autoplay:0,playsinline:1,rel:0},events:{onReady:()=>{ytReady=true;if(pendingId){ytPlayer.loadVideoById(pendingId);pendingId=null;}},onStateChange:event=>{if(event.data===YT.PlayerState.PLAYING)$("toggle").textContent="Ⅱ";if(event.data===YT.PlayerState.PAUSED)$("toggle").textContent="▶";if(event.data===YT.PlayerState.ENDED)next();}}});}
+function play(id){let s=findSong(id);if(!s)return;if(!queue.some(x=>x.id===id))queue=songs.length?songs.slice():[s];current=queue.findIndex(x=>x.id===id);if(current<0){queue=[s];current=0;}$("nowTitle").textContent=s.title;$("nowArtist").textContent=s.artist;$("videoBox").classList.remove("hidden");if(ytReady)ytPlayer.loadVideoById(id);else pendingId=id;}
+function toggle(){if(!ytReady)return;let state=ytPlayer.getPlayerState();if(state===YT.PlayerState.PLAYING)ytPlayer.pauseVideo();else ytPlayer.playVideo();}
+function next(){if(!queue.length)return;current=(current+1)%queue.length;play(queue[current].id);}
+function previous(){if(!queue.length)return;current=(current-1+queue.length)%queue.length;play(queue[current].id);}
+renderLiked();renderPlaylists();
+</script>
+</body>
+</html>
