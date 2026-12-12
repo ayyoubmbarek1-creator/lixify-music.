@@ -33,7 +33,7 @@ small,.status{color:#aab8ad;font-size:13px}#videoBox{margin:0 auto 20px;max-widt
 <main>
 <input class="search" id="query" placeholder="Rechercher un son ou un artiste...">
 <section id="home"><div class="hero"><h1>Ta musique. Ton univers. 🎧</h1><p>Découvre tes artistes préférés et crée tes playlists.</p><button onclick="go('search')">Explorer</button></div><h2>À découvrir</h2><div class="cards" id="discover"><div class="empty">Recherche un son pour commencer.</div></div></section>
-<section id="search" class="hidden"><h1>Recherche 🔎</h1><p class="status" id="searchStatus">Recherche intégrée Lixify</p><div class="manual"><input id="videoInput" placeholder="Colle un lien ou identifiant YouTube"><button onclick="addVideo()">Ajouter</button></div><div class="cards" id="results"><div class="empty">Recherche un titre ou un artiste.</div></div></section>
+<section id="search" class="hidden"><h1>Recherche 🔎</h1><p class="status" id="searchStatus">Recherche sans clé API (instances publiques)</p><div class="manual"><input id="videoInput" placeholder="Colle un lien ou identifiant YouTube"><button onclick="addVideo()">Ajouter</button></div><div class="cards" id="results"><div class="empty">Recherche un titre ou un artiste.</div></div></section>
 <section id="liked" class="hidden"><h1>♥ Mes titres likés</h1><div class="cards" id="likedCards"></div></section>
 <section id="playlists" class="hidden"><h1>Mes playlists 🎵</h1><button class="create" onclick="createPlaylist()">+ Créer une playlist</button><div class="cards" id="playlistCards" style="margin-top:18px"></div><h2 id="playlistName">Ma playlist</h2><div class="cards" id="playlistSongs"></div></section>
 <div id="videoBox" class="hidden"><div id="ytPlayer"></div></div>
@@ -54,11 +54,39 @@ function render(container,list){container.innerHTML=list.length?list.map(card).j
 function findSong(id){return songs.find(x=>x.id===id)||liked.find(x=>x.id===id)||playlists.flatMap(p=>p.songs).find(x=>x.id===id);}
 function like(id){let s=findSong(id);if(!s)return;if(liked.some(x=>x.id===id))liked=liked.filter(x=>x.id!==id);else liked.unshift(s);save();render($("results"),songs);renderLiked();}
 function renderLiked(){render($("likedCards"),liked);}
+async function searchYouTube(q){
+  const instances=[
+    "https://inv.nadeko.net",
+    "https://invidious.nerdvpn.de",
+    "https://inv.tux.pizza"
+  ];
+  let lastError;
+  for(const base of instances){
+    try{
+      const response=await fetch(base+"/api/v1/search?q="+encodeURIComponent(q)+"&type=video",{headers:{"Accept":"application/json"}});
+      if(!response.ok)throw new Error("Instance indisponible");
+      const data=await response.json();
+      const items=(Array.isArray(data)?data:[]).filter(v=>v.type==="video"&&v.videoId).map(v=>({
+        id:{videoId:v.videoId},
+        snippet:{
+          title:v.title||"Vidéo YouTube",
+          channelTitle:v.author||"YouTube",
+          thumbnails:{
+            high:{url:(v.videoThumbnails||[]).find(t=>t.quality==="high")?.url||(v.videoThumbnails||[])[0]?.url||"https://img.youtube.com/vi/"+v.videoId+"/hqdefault.jpg"}
+          }
+        }
+      }));
+      return {items};
+    }catch(error){lastError=error;}
+  }
+  throw new Error("La recherche sans clé est temporairement indisponible. Réessaie ou colle un lien YouTube. "+(lastError?.message||""));
+}
+
 function createPlaylist(){let name=prompt("Nom de ta playlist ?");if(!name||!name.trim())return;playlists.push({id:Date.now(),name:name.trim(),songs:[]});active=playlists[playlists.length-1].id;save();renderPlaylists();}
 function add(id){let s=findSong(id),pl=playlists.find(p=>p.id===active);if(!s||!pl)return;if(!pl.songs.some(x=>x.id===id))pl.songs.push(s);save();renderPlaylists();alert("Ajouté à "+pl.name+" !");}
 function renderPlaylists(){$("playlistCards").innerHTML=playlists.map(p=>'<div class="card" onclick="selectPlaylist('+p.id+')"><div style="font-size:35px">🎵</div><div class="name">'+escapeHTML(p.name)+'</div><small>'+p.songs.length+' titre(s)</small></div>').join("");let pl=playlists.find(p=>p.id===active)||playlists[0];if(!pl)return;$("playlistName").textContent=pl.name;render($("playlistSongs"),pl.songs);}
 function selectPlaylist(id){active=id;renderPlaylists();}
-$("query").addEventListener("input",e=>{clearTimeout(searchTimer);const q=e.target.value.trim(),requestId=++searchRequest;go("search");if(!q){songs=[];$("results").innerHTML='<div class="empty">Tape un titre ou un artiste.</div>';render($("discover"),[]);return;}$("searchStatus").textContent="Recherche en cours...";$("results").innerHTML='<div class="empty">Recherche des musiques...</div>';searchTimer=setTimeout(async()=>{try{const response=await fetch("/.netlify/functions/youtube-search?q="+encodeURIComponent(q));const data=await response.json();if(!response.ok)throw new Error(data.error||"Erreur API");if(requestId!==searchRequest)return;songs=(data.items||[]).filter(item=>item.id&&item.id.videoId).map(item=>({id:item.id.videoId,title:item.snippet.title,artist:item.snippet.channelTitle,thumbnail:item.snippet.thumbnails.high?.url||item.snippet.thumbnails.medium?.url||item.snippet.thumbnails.default?.url}));$("searchStatus").textContent=songs.length+" résultat(s) trouvé(s)";render($("results"),songs);render($("discover"),songs.slice(0,8));}catch(error){if(requestId!==searchRequest)return;$("searchStatus").textContent="Erreur de recherche";$("results").innerHTML='<div class="empty">'+escapeHTML(error.message)+'<br>Vérifie ta clé API et Netlify.</div>'; }},450);});
+$("query").addEventListener("input",e=>{clearTimeout(searchTimer);const q=e.target.value.trim(),requestId=++searchRequest;go("search");if(!q){songs=[];$("results").innerHTML='<div class="empty">Tape un titre ou un artiste.</div>';render($("discover"),[]);return;}$("searchStatus").textContent="Recherche en cours...";$("results").innerHTML='<div class="empty">Recherche des musiques...</div>';searchTimer=setTimeout(async()=>{try{const data=await searchYouTube(q);if(requestId!==searchRequest)return;songs=(data.items||[]).filter(item=>item.id&&item.id.videoId).map(item=>({id:item.id.videoId,title:item.snippet.title,artist:item.snippet.channelTitle,thumbnail:item.snippet.thumbnails.high?.url||item.snippet.thumbnails.medium?.url||item.snippet.thumbnails.default?.url}));$("searchStatus").textContent=songs.length+" résultat(s) trouvé(s)";render($("results"),songs);render($("discover"),songs.slice(0,8));}catch(error){if(requestId!==searchRequest)return;$("searchStatus").textContent="Erreur de recherche";$("results").innerHTML='<div class="empty">'+escapeHTML(error.message)+'<br>Réessaie plus tard ou colle un lien YouTube.</div>'; }},450);});
 function addVideo(){let input=$("videoInput").value.trim(),id=input.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([\w-]{11})/)?.[1]||(/^[\w-]{11}$/.test(input)?input:null);if(!id){$("searchStatus").textContent="Lien YouTube invalide.";return;}let song={id,title:"Vidéo YouTube "+id,artist:"YouTube",thumbnail:"https://img.youtube.com/vi/"+id+"/hqdefault.jpg"};if(!songs.some(s=>s.id===id))songs.unshift(song);queue=songs.slice();render($("results"),songs);render($("discover"),songs.slice(0,8));$("videoInput").value="";$("searchStatus").textContent="Vidéo ajoutée.";play(id);}
 function onYouTubeIframeAPIReady(){ytPlayer=new YT.Player("ytPlayer",{width:"100%",height:"100%",videoId:"",playerVars:{autoplay:0,playsinline:1,rel:0},events:{onReady:()=>{ytReady=true;if(pendingId){ytPlayer.loadVideoById(pendingId);pendingId=null;}},onStateChange:event=>{if(event.data===YT.PlayerState.PLAYING)$("toggle").textContent="Ⅱ";if(event.data===YT.PlayerState.PAUSED)$("toggle").textContent="▶";if(event.data===YT.PlayerState.ENDED)next();}}});}
 function play(id){let s=findSong(id);if(!s)return;if(!queue.some(x=>x.id===id))queue=songs.length?songs.slice():[s];current=queue.findIndex(x=>x.id===id);if(current<0){queue=[s];current=0;}$("nowTitle").textContent=s.title;$("nowArtist").textContent=s.artist;$("videoBox").classList.remove("hidden");if(ytReady)ytPlayer.loadVideoById(id);else pendingId=id;}
