@@ -1,17 +1,29 @@
-# Lixify Music
+# LIXBOOST
 
-## API YouTube
+Panel web LIXBOOST connecté à l'API Zefame via une fonction Netlify sécurisée.
 
-La recherche passe par la fonction Netlify `/.netlify/functions/youtube-search`.
-La clé API reste côté serveur dans la variable d'environnement `YOUTUBE_API_KEY` et n'est jamais envoyée au navigateur.
+## Déploiement
 
-## Installation
+Le dépôt est configuré pour Netlify avec :
+- page du site : `index.html`
+- fonction serveur : `netlify/functions/lixboost.js`
+- configuration : `netlify.toml`
 
-1. Dans Google Cloud Console, créez un projet.
-2. Activez **YouTube Data API v3** dans APIs & Services > Library.
-3. Créez une clé API dans APIs & Services > Credentials.
-4. Dans Netlify, ouvrez Site configuration > Environment variables.
-5. Ajoutez `YOUTUBE_API_KEY` avec la clé créée.
-6. Redéployez le site.
+Si ce dépôt est déjà relié à Netlify, les commits déclenchent normalement un nouveau déploiement.
 
-La page `index.html` doit être placée à la racine du dépôt. Le lecteur utilise l'iframe officielle YouTube. Les publicités éventuelles et les restrictions de lecture restent gérées par YouTube.
+## Variables d'environnement Netlify
+
+Dans **Site configuration → Environment variables**, ajoute ces deux variables :
+
+1. `ZEFAME_API_KEY` : la clé API privée fournie par Zefame.
+2. `LIXBOOST_PANEL_PASSWORD` : un mot de passe privé de ton choix pour ouvrir le panel.
+
+Puis redéploie le site. Ne mets jamais ces valeurs dans `index.html`, GitHub ou un message public.
+
+## Fonctions
+
+La fonction `/.netlify/functions/lixboost` gère les actions `services`, `balance`, `add` et `status`. La clé Zefame reste côté serveur et les requêtes du navigateur doivent présenter le mot de passe du panel.
+
+Le tableau de bord conserve localement sur l'appareil l'historique des commandes envoyées. Il ne s'agit pas d'un compte utilisateur multi-appareils.
+
+Utilise les services dans le respect des conditions des plateformes concernées. Les services de faux engagement peuvent entraîner la suppression d'interactions ou des restrictions de compte.
