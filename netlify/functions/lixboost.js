@@ -14,8 +14,10 @@ exports.handler = async (event) => {
 
   const auth = event.headers.authorization || event.headers.Authorization || "";
   const supplied = auth.startsWith("Bearer ") ? auth.slice(7) : "";
-  if (supplied.length !== panelPassword.length ||
-      !require("crypto").timingSafeEqual(Buffer.from(supplied), Buffer.from(panelPassword))) {
+  const suppliedBuffer = Buffer.from(supplied);
+  const expectedBuffer = Buffer.from(panelPassword);
+  if (suppliedBuffer.length !== expectedBuffer.length ||
+      !require("crypto").timingSafeEqual(suppliedBuffer, expectedBuffer)) {
     return { statusCode: 401, headers, body: JSON.stringify({ error: "Mot de passe incorrect." }) };
   }
 
